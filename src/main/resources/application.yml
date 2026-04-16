@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: incident-ai-agent
+  task:
+    execution:
+      pool:
+        core-size: 8
+        max-size: 16
+
+server:
+  port: 8080
+
+app:
+  api:
+    base-path: /api
+    version: /v1
+    endpoints:
+      incidents: /incidents
+
+logging:
+  level:
+    root: INFO
+    com.sre.agent: DEBUG
+    dev.langchain4j: DEBUG
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+ai:
+  gemini-key: ${GEMINI_API_KEY}
+  gemini:
+    model-name: "gemini-2.5-flash-lite"
+    temperature: 0.1
+  agent:
+    max-retries: 3
+    target-language: "English"
+    knowledge: |
+      Architecture: Payment Platform.
+      Components: API Gateway, Auth Service, Payment Service (PostgreSQL), Billing, Notifications.
+      Key Risks: PayGate timeouts, SMTP latency, Reporting DB analytical load.
+    prompts:
+      system: |
+        You are an expert SRE Agent specialized in incident analysis and diagnostics.
+        Your goal is to process incident data and provide precise technical feedback in {{language}}.
+        OUTPUT RULES:
+        1. Provide ONLY the requested content (plain text or JSON).
+        2. NEVER use markdown code blocks (```json or ```).
+        3. No conversational filler (No "Here is the result", etc.).
+
+      extract: |
+        TASK: Extract key technical facts from the following incident description.
+        INPUT: {{input}}
+        INSTRUCTION: Return a concise bullet-point list.
+
+      recovery-prefix: "FIX PREVIOUS JSON ERROR: "
+      generate: |
+        INPUT FACTS: {{facts}}
+        SYSTEM CONTEXT: {{knowledge}}
+        {{error_feedback}}
+
+        TASK:
+        1. Classify the incident category.
+        2. Summarize the event and its impact on users.
+        3. Set severity: low, medium, or high.
+        4. Provide up to 3 hypotheses with 2-3 specific diagnostic next steps.
+
+        OUTPUT RULES:
+        1. Return ONLY raw JSON without markdown code blocks (NO ```json).
+        2. Strictly use snake_case for all keys.
+        3. All descriptive values must be in {{language}}.
+
+        JSON SCHEMA:
+        {
+          "category": "string",
+          "summary": "string",
+          "severity": "low|medium|high",
+          "hypotheses": [
+            { "title": "string", "reasoning": "string", "steps": ["string"] }
+          ]
+        }
+
+    errors:
+      default-message: "Incident AI Agent is temporarily unavailable. Please try again later."
+      validation-error: "Invalid incident description provided."
+      attempts-exceeded: "AI agent failed to stabilize after {retries} attempts."
